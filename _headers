@@ -1,0 +1,14 @@
+# Cloudflare Pages — HTTP Headers
+# ป้องกัน iOS ติด SW เวอร์ชันเก่า + บังคับ Content-Type ที่ถูกต้อง
+
+/OneSignalSDKWorker.js
+  Content-Type: application/javascript
+  Cache-Control: no-cache, no-store, must-revalidate
+  Service-Worker-Allowed: /
+
+/manifest.json
+  Content-Type: application/manifest+json
+  Cache-Control: no-cache
+
+/*
+  X-Content-Type-Options: nosniff

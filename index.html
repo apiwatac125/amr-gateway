@@ -1,0 +1,283 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="AMR Alert">
+  <meta name="theme-color" content="#17A589">
+  <link rel="manifest" href="/manifest.json">
+  <link rel="apple-touch-icon" href="/icon-192.png">
+  <!-- OneSignal SDK — defer สำคัญมาก อย่าลบ -->
+  <script src="https://cdn.onesignal.com/sdks/web/v16/OneSignalSDK.page.js" defer></script>
+  <title>AMR Alert</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, 'Helvetica Neue', sans-serif;
+      background: linear-gradient(160deg, #0D3349 0%, #17A589 100%);
+      color: white;
+      min-height: 100vh;
+      min-height: -webkit-fill-available;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: env(safe-area-inset-top, 32px) 20px env(safe-area-inset-bottom, 32px);
+      text-align: center;
+    }
+    .logo { font-size: 72px; margin-bottom: 16px; line-height: 1; }
+    h1 { font-size: 26px; font-weight: 700; margin-bottom: 6px; letter-spacing: -0.5px; }
+    .subtitle { color: rgba(255,255,255,0.7); font-size: 15px; margin-bottom: 36px; line-height: 1.6; }
+    .card {
+      background: rgba(255,255,255,0.12);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      border-radius: 22px;
+      padding: 28px 24px;
+      width: 100%;
+      max-width: 340px;
+      border: 1px solid rgba(255,255,255,0.2);
+    }
+    .ward-badge {
+      background: rgba(26,188,156,0.3);
+      border: 1px solid rgba(26,188,156,0.6);
+      border-radius: 20px;
+      padding: 6px 16px;
+      font-size: 14px;
+      margin-bottom: 22px;
+      display: inline-block;
+    }
+    .btn {
+      width: 100%;
+      padding: 16px;
+      border: none;
+      border-radius: 14px;
+      font-size: 17px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: opacity 0.2s, transform 0.1s;
+      margin-bottom: 10px;
+      font-family: inherit;
+      line-height: 1.4;
+    }
+    .btn:active:not(:disabled) { transform: scale(0.97); }
+    .btn:disabled { opacity: 0.55; cursor: not-allowed; }
+    .btn-primary   { background: #17A589; color: white; }
+    .btn-secondary { background: rgba(255,255,255,0.15); color: white; border: 1px solid rgba(255,255,255,0.3); }
+    .btn-success   { background: #27ae60; color: white; }
+    .btn-denied    { background: #c0392b; color: white; }
+    .status-msg {
+      font-size: 13px;
+      color: rgba(255,255,255,0.75);
+      margin-top: 14px;
+      line-height: 1.6;
+      min-height: 40px;
+    }
+    .spinner {
+      display: inline-block;
+      width: 16px; height: 16px;
+      border: 2px solid rgba(255,255,255,0.3);
+      border-top-color: white;
+      border-radius: 50%;
+      animation: spin 0.8s linear infinite;
+      vertical-align: middle;
+      margin-right: 6px;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    .health-banner {
+      display: none;
+      background: rgba(231,76,60,0.85);
+      border-radius: 10px;
+      padding: 12px 14px;
+      margin-top: 14px;
+      font-size: 13px;
+      text-align: left;
+      line-height: 1.6;
+    }
+    .footer {
+      margin-top: 28px;
+      font-size: 12px;
+      color: rgba(255,255,255,0.35);
+    }
+  </style>
+</head>
+<body>
+  <div class="logo">🦠</div>
+  <h1>AMR Alert</h1>
+  <p class="subtitle">ระบบแจ้งเตือนเชื้อดื้อยา<br>โรงพยาบาลเลิดสิน</p>
+
+  <div class="card">
+    <div id="ward-badge" class="ward-badge">📍 รวมทุกวอร์ด</div>
+
+    <!-- ปุ่มนี้ต้องกดโดย user เท่านั้น — ห้าม trigger จาก JS โดยตรง -->
+    <button class="btn btn-primary" id="notif-btn" onclick="handleNotifBtn()">
+      🔔 เปิดรับการแจ้งเตือน
+    </button>
+    <button class="btn btn-secondary" onclick="goToDashboard()">
+      📊 เข้าสู่ Dashboard โดยไม่สมัคร
+    </button>
+
+    <div class="status-msg" id="status-msg">
+      กดปุ่มด้านบนเพื่อรับแจ้งเตือนเมื่อพบเชื้อดื้อยาในวอร์ดของคุณ
+    </div>
+
+    <div class="health-banner" id="health-banner">
+      ⚠️ ไม่สามารถยืนยันการสมัครได้<br>
+      ลองลบ Icon บน Home Screen แล้ว Add ใหม่<br>
+      หรือแจ้งผู้ดูแลระบบ
+    </div>
+  </div>
+
+  <div class="footer">AMR Dashboard · Lerdsin Hospital</div>
+
+  <script>
+    // ══════════════════════════════════════════════════════
+    // ⚙️  CONFIG — แก้ไขหลังจาก setup Cloudflare + OneSignal
+    // ══════════════════════════════════════════════════════
+    var GAS_URL          = 'GAS_URL_PLACEHOLDER';
+    var ONESIGNAL_APP_ID = 'ONESIGNAL_APP_ID_PLACEHOLDER';
+
+    // ══════════════════════════════════════════════════════
+    // INIT
+    // ══════════════════════════════════════════════════════
+    var urlParams = new URLSearchParams(window.location.search);
+    var ward = urlParams.get('ward') || 'All';
+    var subscriptionConfirmed = false;
+    var healthCheckTimer = null;
+
+    // แสดงวอร์ดบน badge
+    document.getElementById('ward-badge').textContent =
+      '📍 ' + (ward === 'All' ? 'รวมทุกวอร์ด' : 'วอร์ด ' + ward);
+
+    // ══════════════════════════════════════════════════════
+    // ONESIGNAL INIT
+    // ══════════════════════════════════════════════════════
+    window.OneSignalDeferred = window.OneSignalDeferred || [];
+    OneSignalDeferred.push(async function(OneSignal) {
+      await OneSignal.init({
+        appId: ONESIGNAL_APP_ID,
+        notifyButton: { enable: false }
+        // SW อยู่ที่ root (/OneSignalSDKWorker.js) — ไม่ต้อง override path
+      });
+
+      // ══ รอ subscription.change event ══
+      // ⚠️ Opus: ต้อง wait จนได้ .id ก่อน redirect — ห้าม redirect ทันทีหลัง requestPermission
+      OneSignal.User.PushSubscription.addEventListener('change', function(event) {
+        if (event.current.optedIn && event.current.id) {
+          subscriptionConfirmed = true;
+          clearTimeout(healthCheckTimer);
+          tagAndRedirect(OneSignal);
+        }
+      });
+
+      // ══ ถ้า subscribe อยู่แล้ว → update tag + redirect อัตโนมัติ ══
+      var alreadyIn = await OneSignal.User.PushSubscription.optedIn;
+      var existingId = OneSignal.User.PushSubscription.id;
+      if (alreadyIn && existingId) {
+        subscriptionConfirmed = true;
+        setBtn('✅ แจ้งเตือนเปิดอยู่', 'btn-success', false);
+        setStatus('คุณสมัครรับแจ้งเตือนแล้ว กำลังเข้าสู่ Dashboard...');
+        OneSignal.User.addTag('ward', ward);
+        OneSignal.User.addTag('last_seen', new Date().toISOString().slice(0, 10));
+        setTimeout(goToDashboard, 1800);
+      }
+    });
+
+    // ══════════════════════════════════════════════════════
+    // BUTTON HANDLER
+    // ⚠️ Opus: ต้องเรียกจาก user gesture เท่านั้น (onclick)
+    //          ห้าม call จาก setTimeout หรือ Promise chain โดยตรง
+    // ══════════════════════════════════════════════════════
+    function handleNotifBtn() {
+      // Notification API ไม่มี = ยังไม่ได้ Add to Home Screen หรือเปิดใน Safari
+      if (typeof Notification === 'undefined') {
+        setStatus('⚠️ กรุณาเพิ่มหน้านี้ใน Home Screen ก่อน\nจากนั้นเปิดจาก Icon บน Home Screen');
+        return;
+      }
+
+      // ถูกบล็อกแล้ว
+      if (Notification.permission === 'denied') {
+        setBtn('🚫 ถูกบล็อก', 'btn-denied', false);
+        setStatus('Settings → เลื่อนหา "AMR Alert" → Notifications → เปิด\nหรือลบ Icon แล้ว Add ใหม่');
+        return;
+      }
+
+      // Granted แล้ว
+      if (Notification.permission === 'granted') {
+        setBtn('✅ แจ้งเตือนเปิดอยู่', 'btn-success', false);
+        setStatus('กำลังเข้าสู่ Dashboard...');
+        setTimeout(goToDashboard, 1500);
+        return;
+      }
+
+      // === ขอ permission (user tap แล้ว) ===
+      setBtn('<span class="spinner"></span>กำลังขอสิทธิ์...', 'btn-primary', true);
+      setStatus('กรุณากด "Allow" เมื่อ iPhone ถามขออนุญาต');
+
+      OneSignalDeferred.push(async function(OneSignal) {
+        try {
+          await OneSignal.Notifications.requestPermission();
+
+          if (Notification.permission === 'granted') {
+            // รอ subscription.change event ที่ยืนยันว่าได้ player ID แล้ว
+            setBtn('<span class="spinner"></span>กำลังยืนยัน...', 'btn-primary', true);
+            setStatus('รอการยืนยัน subscription...');
+
+            // Health check: ถ้า 10 วิยังไม่ได้ ID → silent failure
+            healthCheckTimer = setTimeout(function() {
+              if (!subscriptionConfirmed) {
+                document.getElementById('health-banner').style.display = 'block';
+                setBtn('🔔 ลองอีกครั้ง', 'btn-primary', false);
+                setStatus('');
+              }
+            }, 10000);
+
+          } else {
+            // ผู้ใช้กด Deny
+            clearTimeout(healthCheckTimer);
+            setBtn('🔔 เปิดรับการแจ้งเตือน', 'btn-primary', false);
+            setStatus('กรุณาอนุญาตเพื่อรับการแจ้งเตือน\nสามารถกดปุ่มนี้อีกครั้งเพื่อลองใหม่');
+          }
+
+        } catch (e) {
+          clearTimeout(healthCheckTimer);
+          setBtn('⚠️ เกิดข้อผิดพลาด — ลองใหม่', 'btn-primary', false);
+          setStatus('Error: ' + e.message);
+        }
+      });
+    }
+
+    // ══════════════════════════════════════════════════════
+    // TAG + REDIRECT
+    // ══════════════════════════════════════════════════════
+    function tagAndRedirect(OneSignal) {
+      OneSignal.User.addTag('ward', ward);
+      OneSignal.User.addTag('last_seen', new Date().toISOString().slice(0, 10));
+      setBtn('✅ สมัครสำเร็จ!', 'btn-success', false);
+      setStatus('🔔 คุณจะได้รับแจ้งเตือนทันทีเมื่อพบเชื้อดื้อยา\nกำลังเข้าสู่ Dashboard...');
+      setTimeout(goToDashboard, 2200);
+    }
+
+    function goToDashboard() {
+      // ⚠️ Opus: ใช้ location.href เสมอ — window.open ถูกบล็อกใน iOS standalone
+      window.location.href = GAS_URL + '?ward=' + encodeURIComponent(ward);
+    }
+
+    // ══════════════════════════════════════════════════════
+    // UI HELPERS
+    // ══════════════════════════════════════════════════════
+    function setBtn(html, cls, disabled) {
+      var btn = document.getElementById('notif-btn');
+      btn.innerHTML = html;
+      btn.className = 'btn ' + cls;
+      btn.disabled = disabled;
+    }
+    function setStatus(msg) {
+      document.getElementById('status-msg').textContent = msg;
+    }
+  </script>
+</body>
+</html>
